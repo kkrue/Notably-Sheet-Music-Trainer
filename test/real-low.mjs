@@ -1,0 +1,6 @@
+import fs from 'fs'; const { createHearer } = await import(process.argv[2]); const b = fs.readFileSync('c.f32'), buf = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), SR = 48000;
+const T = [[2.45, [28, 31, 36]], [4.28, [28, 31, 36]], [6.38, [28, 31, 36]], [8.62, [28, 31, 36]], [10.88, [28, 31, 36]], [16.55, [29, 33, 36]], [23.65, [43, 47, 50]], [25.73, [43, 48, 52]], [27.90, [41, 45, 48]], [29.50, [41, 47, 50]]];
+const run = (a, set) => { const det = createHearer({ sampleRate: SR }), got = new Map(); for (let e = Math.max(16384, Math.round((a - .5) * SR)); e < (a + .75) * SR; e += 768) for (const x of det.frame(buf.subarray(e - 4096, e), e / SR * 1000, new Set(set), () => buf.subarray(e - 16384, e))) if (x.t / 1000 > a - .08 && !got.has(x.midi)) got.set(x.midi, Math.round(x.t - a * 1000)); return got; };
+let ok = 0, wrong = [], tried = 0; const out = [];
+T.forEach(([a, set], i) => { const g = run(a, set); if (g.size >= 2) ok++; out.push(`${a}: ${set.map(m => m + ':' + (g.get(m) ?? '--')).join(' ')}`); for (const sh of [1, -1, 2, -2, 5, -5]) { tried++; const w = run(a, set.map(m => m + sh)); if (w.size >= 2) wrong.push(i + 1 + (sh > 0 ? '+' : '') + sh); } });
+if (process.argv[3]) console.log(out.join('\n')); console.log(process.argv[2], 'accepted', ok, '/ 10 | wrong chords accepted', wrong.length, '/', tried, wrong.join(' '));

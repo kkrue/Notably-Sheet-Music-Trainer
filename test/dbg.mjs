@@ -1,0 +1,3 @@
+const img = await createImageBitmap(await (await fetch('/bench/T_jesuf_scan-p3.png')).blob()); const c = new OffscreenCanvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, g = new Uint8Array(c.width * c.height); for (let k = 0; k < g.length; k++) g[k] = d[4 * k];
+const w = new Worker('/smt/app/js/scan-worker.js?dbg', { type: 'module' }); const call = o => new Promise(r => { w.onmessage = ({ data }) => data.progress || r(data); w.postMessage({ id: 1, ...o }); });
+await call({ task: 'read', page: 1, pixels: g, width: c.width, height: c.height }); console.log(JSON.stringify(await call({ task: 'debug' })));

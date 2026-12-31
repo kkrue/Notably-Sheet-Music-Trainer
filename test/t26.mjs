@@ -1,0 +1,54 @@
+// Opening several files, and saving and restoring all the music. Run: node test/t26.mjs app
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process';
+const APP = process.argv[2], T = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
+const srv = http.createServer((q, r) => { const f = path.join(APP, decodeURIComponent(q.url.split('?')[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); }).listen(0, '127.0.0.1');
+await new Promise(r => srv.once('listening', r)); const url = `http://127.0.0.1:${srv.address().port}/index.html`;
+const base = os.homedir() + '/Library/Caches/ms-playwright/chromium_headless_shell-1255', find = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? find(d + '/' + e.name) : [d + '/' + e.name]);
+const bin = find(base).find(f => /[/](headless_shell|chrome-headless-shell)$/.test(f)), prof = fs.mkdtempSync(os.tmpdir() + '/smt');
+const ch = spawn(bin, ['--remote-debugging-port=0', '--mute-audio', '--user-data-dir=' + prof, '--window-size=820,1180', 'about:blank']); let err = '';
+const ws = await new Promise(r => ch.stderr.on('data', d => { err += d; const m = /ws:\/\/\S+/.exec(err); if (m) r(m[0]); }));
+const port = new URL(ws).port, tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
+const s = new WebSocket(tab.webSocketDebuggerUrl); await new Promise(r => s.onopen = r); let id = 0; const wait = new Map(), errs = [];
+s.onmessage = m => { const d = JSON.parse(m.data); if (d.id) wait.get(d.id)?.(d); if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') console.log('console:', d.params.args.map(a => a.description || a.value).join(' ').slice(0, 500)); };
+const cmd = (method, params = {}) => new Promise(r => { wait.set(++id, r); s.send(JSON.stringify({ id, method, params })); });
+const ev = async e => { const d = await cmd('Runtime.evaluate', { expression: `(async()=>{${e}})()`, awaitPromise: true, returnByValue: true }); if (d.result.exceptionDetails) throw new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 600)); return d.result.result.value; };
+const nap = t => new Promise(r => setTimeout(r, t));
+await cmd('Runtime.enable'); await cmd('Page.enable');
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const inp={id:'k',name:'MIDIWeb Out',state:'connected',onmidimessage:null};navigator.requestMIDIAccess=async()=>({inputs:new Map([['k',inp]]),onstatechange:null});window.send=(...d)=>inp.onmidimessage?.({data:new Uint8Array(d),timeStamp:performance.now()});localStorage.getItem('x')||0})()` });
+import { execFileSync } from 'node:child_process';
+await cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const c=URL.createObjectURL.bind(URL);URL.createObjectURL=b=>{if(b.type==='application/zip')window.saved=b;return c(b)}})()` });
+await cmd('Page.navigate', { url }); await nap(2000); await cmd('DOM.enable');
+let bad = 0; const ok = (n, t, x = '') => { if (!t) bad++; console.log(t ? 'ok  ' : 'FAIL', n, x); };
+const dir = fs.mkdtempSync(os.tmpdir() + '/smtf'), TESTS = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'test-scores');
+const xml = (title, step) => `<?xml version="1.0"?><score-partwise version="3.1"><work><work-title>${title}</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${`<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>`.repeat(4)}</measure></part></score-partwise>`;
+fs.writeFileSync(dir + '/one.musicxml', xml('Für Élise / No. 1', 'C')); fs.writeFileSync(dir + '/two.xml', xml('Same name', 'D')); fs.writeFileSync(dir + '/three.musicxml', xml('Same name', 'E')); fs.writeFileSync(dir + '/notes.txt', 'shopping list'); fs.writeFileSync(dir + '/._one.musicxml', 'junk');
+fs.copyFileSync(path.join(TESTS, 'New Creation.mscz'), dir + '/New Creation.mscz');
+const choose = async (...names) => { await ev(`document.getElementById('homeBtn').click();document.getElementById('file').click=()=>{};document.getElementById('openBtn').click()`); const o = await cmd('Runtime.evaluate', { expression: `document.getElementById('file')` }); await cmd('DOM.setFileInputFiles', { files: names.map(n => n.includes('/') ? n : dir + '/' + n), objectId: o.result.result.objectId }); await nap(2500); };
+const L = `const library=await import('./js/library.js?v='+document.querySelector('script[src*="main.js"]').src.split('v=')[1]);`;
+const titles = () => ev(L + `return (await library.list()).map(p=>p.title).sort()`), toastText = () => ev(`return document.getElementById('toast').textContent`), list = () => ev(`return [...document.querySelectorAll('#pieces b')].map(b=>b.textContent).sort()`);
+await choose('one.musicxml', 'two.xml', 'three.musicxml', 'New Creation.mscz', 'notes.txt', '._one.musicxml');
+ok('four pieces added', (await titles()).length === 4 && (await list()).length === 4, JSON.stringify(await list()) + ' | ' + await toastText());
+ok('the bad file is named', await ev(`return document.getElementById('dlg').open&&/notes.txt/.test(document.getElementById('dlgBody').textContent)&&!/\\._one/.test(document.getElementById('dlgBody').textContent)`)); await ev(`document.getElementById('dlg').close()`);
+await choose('one.musicxml', 'two.xml', 'New Creation.mscz'); ok('the same again adds nothing', (await titles()).length === 4, await toastText());
+await choose('one.musicxml'); ok('one by itself opens', await ev(`return !document.getElementById('player').hidden`));
+// tidy the extra copy that opening one makes, then give one piece a place, a speed and a scanned page
+await ev(L + `const a=(await library.all()).filter(p=>/lise/.test(p.title));if(a.length>1)await library.remove(a.sort((x,y)=>y.added-x.added)[0].id);smt.piece=null;const p=(await library.all()).find(p=>/Creation/.test(p.title));p.pos=5;p.place='3';p.bpm=71;p.weak=[[2,.6]];const id=/<note[^>]* id="(n\\d+)"/.exec(p.xml)?.[1];p.doubts=[{ids:[id],reasons:[{why:'length',text:'x'}],notes:[]}];p.pages=1;await library.put(p);await library.putPage(p.id,1,new Blob([new Uint8Array(5000).map((_,i)=>i*7)],{type:'image/jpeg'}));document.getElementById('homeBtn').click()`); await nap(500);
+const before = await ev(L + `return JSON.stringify((await library.all()).sort((a,b)=>a.id<b.id?-1:1).map(p=>Object.entries(p).sort((a,b)=>a[0]<b[0]?-1:1)))`);
+await ev(`document.getElementById('saveAllBtn').click()`); await nap(2000);
+const b64 = await ev(`const b=new Uint8Array(await saved.arrayBuffer());let s='';for(const x of b)s+=String.fromCharCode(x);return btoa(s)`); fs.writeFileSync(dir + '/backup.zip', Buffer.from(b64, 'base64'));
+ok('one file made', true, await toastText()); const t = execFileSync('unzip', ['-t', dir + '/backup.zip']).toString(); ok('a normal zip program accepts it', /No errors/.test(t)); console.log(execFileSync('unzip', ['-l', dir + '/backup.zip']).toString());
+await choose('backup.zip'); ok('restoring over the same music adds nothing', (await titles()).length === 4, await toastText());
+await ev(L + `for(const p of await library.all())await library.remove(p.id)`); ok('wiped', (await titles()).length === 0);
+await choose('backup.zip'); const after=await ev(L + `return JSON.stringify((await library.all()).sort((a,b)=>a.id<b.id?-1:1).map(p=>Object.entries(p).sort((a,b)=>a[0]<b[0]?-1:1)))`); if(before!==after){let i=0;while(before[i]===after[i])i++;console.log(before.slice(i-80,i+120),'\n<>',after.slice(i-80,i+120))}
+ok('everything is back, exactly as it was', before === await ev(L + `return JSON.stringify((await library.all()).sort((a,b)=>a.id<b.id?-1:1).map(p=>Object.entries(p).sort((a,b)=>a[0]<b[0]?-1:1)))`), await toastText());
+ok('scanned page is back', await ev(L + `const p=(await library.all()).find(p=>/Creation/.test(p.title));const b=new Uint8Array(await(await library.getPage(p.id,1)).arrayBuffer());return b.length===5000&&b.every((x,i)=>x===(i*7&255))`));
+await ev(L + `const p=(await library.all()).find(p=>/lise/.test(p.title));p.xml=p.xml.replace('<step>C</step>','<step>B</step>');await library.put(p)`);
+await choose('backup.zip'); ok('a piece changed since is kept, and the old one comes beside it', (await titles()).length === 5 && (await titles()).some(t => /from the backup/.test(t)), await toastText());
+await choose('backup.zip'); ok('and only once', (await titles()).length === 5);
+await ev(`[...document.querySelectorAll('#pieces .go')].find(b=>/Creation/.test(b.textContent)).click()`); await nap(2500); ok('a restored piece opens where it was, at its speed', await ev(`return smt.follow.pos===5&&document.getElementById('bpm').value==='71'`), JSON.stringify(await ev(`return [smt.follow.pos,document.getElementById('bpm').value,smt.follow.seq.length,smt.piece?.pos,smt.piece?.title,document.getElementById('player').hidden]`)));
+// dropping a folder
+const D = f => cmd('Input.dispatchDragEvent', { type: f, x: 300, y: 300, data: { items: [], files: [dir], dragOperationsMask: 1 } });
+await ev(L + `for(const p of await library.all())await library.remove(p.id);document.getElementById('homeBtn').click()`); await nap(300); await D('dragEnter'); await D('dragOver'); await D('drop'); await nap(3000);
+ok('dropping a folder', (await titles()).length === 4, await toastText() + ' ' + JSON.stringify(await titles()));
+await cmd('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true }); ok('fits a phone', await ev(`return document.documentElement.scrollWidth<=innerWidth`));
+console.log('page errors:', errs, 'failures:', bad); fs.rmSync(dir, { recursive: true }); s.close(); ch.kill(); srv.close(); process.exit(bad || errs.length ? 1 : 0);

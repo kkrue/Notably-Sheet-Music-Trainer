@@ -1,0 +1,8 @@
+import fs from 'fs'; const { createHearer } = await import(process.argv[2]); const F = JSON.parse(fs.readFileSync('fast.json')), SR = 48000; let line = process.argv[2], skips = 0;
+for (const [bpm, T] of Object.entries(F.T)) { const b = fs.readFileSync(`fast-${bpm}.f32`), buf = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); const pad = new Float32Array(16384 + buf.length); pad.set(buf, 16384);
+  // follow along as the app does (stuck when a note is missed), and separately with the right note always expected
+  for (const mode of ['follow', 'each']) { const det = createHearer({ sampleRate: SR }); let i = 0, ok = 0, early = 0, got = -1, lag = []; for (let e = 16384 + 4096; e < pad.length && i < T.length; e += 768) { const t = (e - 16384) / SR; if (mode === 'each') while (i + 1 < T.length && (got === i ? t > T[i] : t > T[i + 1] + .06)) { i++; } const ex = mode === 'each' && got === i ? [] : [F.steps[i]];
+      const n2 = mode === 'follow' && process.argv[3] ? [F.steps[i + 1]].filter(Boolean) : null;
+      for (const ev of det.frame(pad.subarray(e - 4096, e), t * 1000, new Set(ex), () => pad.subarray(e - 16384, e), n2 && new Set(n2))) { if (ev.t / 1000 < T[i] - .09) early++; lag.push(t - T[i]); if (mode === 'each') { if (got !== i) { got = i; ok++; } } else { if (ev.ahead) skips = (globalThis.skips = (globalThis.skips || 0) + 1); i += ev.ahead ? 2 : 1; } break; } }
+    line += mode === 'follow' ? ` | ${bpm}bpm reached ${i}/30 early ${early}` : ` heard ${ok} lag ${Math.round(1000 * lag.reduce((a, b) => a + b, 0) / lag.length)}`; } }
+console.log(line, 'skips', skips);
