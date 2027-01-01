@@ -2,6 +2,8 @@
 
 A free, browser-based trainer for learning a piece at the piano. Open your sheet music or scan a printed page, and play. The music waits for you at every note.
 
+**Try it: <https://notably-music.com/sheet-music-trainer/>**
+
 ## What it does
 
 - Opens MusicXML and MuseScore files, and scans printed music from photos, scans or PDFs
