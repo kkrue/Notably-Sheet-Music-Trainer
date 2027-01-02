@@ -6,8 +6,8 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { cleanPage, columnMeans, inkMask, inkRun, unframe } from "./ink.js?v=0.1";
-import { decode as decodeLinks, pairFeatures, prob } from "./links.js?v=0.1";
+import { cleanPage, columnMeans, inkMask, inkRun, unframe } from "./ink.js?v=0.2.4";
+import { decode as decodeLinks, pairFeatures, prob } from "./links.js?v=0.2.4";
 import {
 	argmax,
 	cmpTuple,
@@ -16,9 +16,9 @@ import {
 	percentileU8,
 	pyRound,
 	upperMedian,
-} from "./py.js?v=0.1";
-import { findStaves } from "./staves.js?v=0.1";
-import { CLASSES, CLS_ID, family } from "./vocab.js?v=0.1";
+} from "./py.js?v=0.2.4";
+import { findStaves } from "./staves.js?v=0.2.4";
+import { CLASSES, CLS_ID, family } from "./vocab.js?v=0.2.4";
 
 const MERGE_IOU = 0.5;
 const MEASURE_MIN_P = 0.25;

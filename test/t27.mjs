@@ -33,6 +33,7 @@ const click = sel => ev(`document.querySelector(${JSON.stringify(sel)}).click()`
 const bandM = () => ev(`const b=smt.view.band.getBoundingClientRect(),c=b.x+b.width/2,h=document.getElementById('score').getBoundingClientRect().x;return smt.view.measureEls.findIndex(m=>c>=m.x+h&&c<=m.x+m.w+h&&b.y+b.height/2>smt.view.host.getBoundingClientRect().y+m.y-60&&b.y+b.height/2<smt.view.host.getBoundingClientRect().y+m.b+60)+1`);
 const paused = () => ev(`return smt.view.band.classList.contains('paused')`), pos = () => ev(`return smt.follow.pos`), hit = (...m) => ev(m.map(x => `send(0x90,${x},80)`).join(';')), up = (...m) => ev(m.map(x => `send(0x80,${x},0)`).join(';'));
 // ---- from the top ----
+await mode('wait');
 await click('#hands [data-v=right]'); await nap(200); await click('#startBtn'); await nap(200);
 await nap(200); ok('from the top: marker on the first top note, in measure 3', await bandM() === 3 && await where() === 'Measure 3' && await ev(`return document.querySelectorAll('#score g.now').length>0`), await say()); await shot('top');
 await hit(72); await up(72); await nap(300); ok('playing the first note carries on from there', await pos() === 1 && await bandM() === 3, await where());

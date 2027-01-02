@@ -1,8 +1,9 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // The Edit toolbar, and going through the measures a scan wasn't sure of.
-import { h, $ } from './ui.js?v=0.1';
-import { kid, kids, text, nameOf } from './score.js?v=0.1';
-import { lengthProblem } from './check.js?v=0.1';
+import { h, $ } from './ui.js?v=0.2.4';
+import { kid, kids, text, nameOf } from './score.js?v=0.2.4';
+import { gapIn, lengthProblem } from './check.js?v=0.2.4';
+import { createAdder } from './add-note.js?v=0.2.4';
 
 const HEAD = (open) => `<ellipse cx="9" cy="25" rx="5.6" ry="4" transform="rotate(-20 9 25)" ${open ? 'fill="none" stroke-width="2"' : 'stroke="none"'}/>`;
 const STEM = '<path d="M14 23.500V5" fill="none" stroke-width="1.800"/>', FLAG = y => `<path d="M14 ${y}c1 4.500 6 5 5 11" fill="none" stroke-width="2"/>`;
@@ -12,30 +13,38 @@ const KEYS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D'
 const icon = t => { const s = h('span'); s.innerHTML = `<svg viewBox="0 0 22 32" aria-hidden="true">${NOTE[t]}</svg>`; return s.firstChild; };
 
 export function createEditUI(app, { audio, library, toast }) {
-  let sel = null, clef = null, at = 0, reviewing = null, urls = new Map(), byEar = false;
+  let sel = null, clef = null, at = 0, reviewing = null, urls = new Map(), byEar = false, adding = false, addType = 'quarter', lastM = null;
   const bar = $('editBar'), panel = $('review');
   const note = () => sel && app.score.byId.get(sel) || null;
 
+  const adder = createAdder(app.view, p => { lastM = p.m; edit(() => app.editor.addAt(p)); });
+  function setAdding(on) { adding = on; byEar = false; if (on) { clef = null; const n = note(), t = n && text((n.first || n).el, 'type'); if (NOTE[t]) addType = t; } adder.set(on, addType); }
   const ui = {
     toggle(on) {
       if (!on) app.keepTitle(); else app.names();
       app.editing = on; document.body.classList.toggle('editing', on); $('editBtn').setAttribute('aria-pressed', on); $('editBtn').textContent = on ? 'Done editing' : 'Edit'; bar.hidden = !on;
       
-      byEar = false; app.checkButton(); if (!on) document.body.classList.remove('reviewing', 'fixing');
+      setAdding(false); lastM = null; byEar = false; app.checkButton(); if (!on) document.body.classList.remove('reviewing', 'fixing');
+      if (on && app.piece?.info && app.editor.showGaps()) app.redraw({ keepScroll: true });      // a scan's silent holes
       if (on) { app.view.show(null); sel ??= app.follow.step?.notes[0]?.id ?? null; at = app.follow.step?.at ?? 0; if (!note()) sel = null; ui.refresh(); showNote(); }
       else { reviewing = null; panel.hidden = true; clear(); sel = clef = null; app.resequence(); app.view.shownSys = null; app.status(); }
       app.paintMarks();
     },
     at: () => note()?.at ?? at,
+    // what was being edited or checked, and picking it up again after a look at the music list
+    leave() { const was = { sel, i: reviewing?.i ?? null, fixing: document.body.classList.contains('fixing') }; ui.toggle(false); return was; },
+    resume(was) { sel = was.sel; ui.toggle(true); if (was.i == null || !doubts().length) return; if (was.fixing) document.body.classList.add('fixing'); reviewing = { i: was.i }; go(was.i); if (was.sel && app.score.byId.has(was.sel)) { sel = was.sel; ui.refresh(); } },
     tap(hit) {
-      byEar = false; clef = hit.clef ?? null; if (clef != null) { sel = null; return ui.refresh(); }
-      sel = (hit.note || hit.near)?.id ?? app.score.part.notes.find(n => n.m === hit.m)?.id ?? null; sound(); if (reviewing) follow(note()?.m); ui.refresh();
+      if (adding) return;
+      byEar = false; lastM = hit.m; clef = hit.clef ?? null; if (clef != null) { sel = null; return ui.refresh(); }
+      sel = (hit.note || hit.here)?.id ?? null; if (!sel) at = app.score.measures[hit.m].start;      // an empty staff: nothing is picked, rather than something on the other one
+      sound(); if (reviewing) follow(note()?.m); ui.refresh();
     },
-    refresh() { clear(); const n = note(), c = clef != null && app.view.clefs.find(c => c.i === clef); if (c) c.el.classList.add('sel'); else clef = null; if (n) { app.view.tag(n.id, 'sel', true); at = n.at; } toolbar(); app.paintMarks(); app.say(c ? 'Change the orange clef, or take it out, with the buttons above.' : n ? (byEar ? 'Play the note it should be.' : reviewing && !document.body.classList.contains('fixing') ? 'Compare the outlined measure with your page.' : 'Change the orange note with the buttons above.') : 'Tap a note or a clef to change it.'); $('where').textContent = n ? `Measure ${app.score.measures[n.m].number}` : ''; if (reviewing) review(); },
+    refresh() { clear(); const n = note(), c = clef != null && app.view.clefs.find(c => c.i === clef); if (c) c.el.classList.add('sel'); else clef = null; if (n) { app.view.tag(n.id, 'sel', true); at = n.at; } toolbar(); app.paintMarks(); app.say(adding ? 'Point at the staff where the note goes. Press Done adding when you’re finished.' : c ? 'Change the orange clef, or take it out, with the buttons above.' : n ? (byEar ? 'Play the note it should be.' : reviewing && !document.body.classList.contains('fixing') ? 'Compare the outlined measure with your page.' : 'Change the orange note with the buttons above.') : lastM != null ? 'Nothing is written there. Press Add note to put a note in.' : 'Tap a note or a clef to change it.'); $('where').textContent = n ? `Measure ${app.score.measures[n.m].number}` : ''; if (reviewing) review(); },
     // only after pressing Play it, and one note at a time, so trying the piece out changes nothing
     played(m) { if (!byEar || !note()) return; byEar = false; edit(() => app.editor.midi(sel, m), false); },
     key(e) {
-      const n = note(), mod = e.metaKey || e.ctrlKey;
+      const n = note(), mod = e.metaKey || e.ctrlKey; if (adding && e.key === 'Escape') { setAdding(false); ui.refresh(); return true; }
       if (mod && e.key.toLowerCase() === 'z') { undo(e.shiftKey); return true; }
       if (mod && e.key.toLowerCase() === 'y') { undo(true); return true; }
       if (clef != null && !mod && (e.key === 'Delete' || e.key === 'Backspace')) return removeClef(), true;
@@ -87,15 +96,16 @@ export function createEditUI(app, { audio, library, toast }) {
     if (clef != null) return clefTools();
     const n = note(), E = app.editor, lead = n && (n.first || n).el, type = n && text(lead, 'type'), dots = n ? kids(lead, 'dot').length : 0, pitched = n?.midi != null;
     const b = (label, title, fn, { on = false, off = !n, hear = true } = {}) => h('button', { type: 'button', title, 'aria-label': title, class: on ? 'on' : null, disabled: off, onclick: () => edit(fn, hear) }, label);
-    const m = n?.m ?? app.follow.step?.m ?? 0, M = app.score.measures[m], T = M.beats + '/' + M.beatType;
+    const m = n?.m ?? lastM ?? app.follow.step?.m ?? 0, M = app.score.measures[m], T = M.beats + '/' + M.beatType;
     const pick = (label, opts, value, fn) => h('select', { 'aria-label': label, title: label, onchange: e => { if (e.target.value !== '') edit(() => { fn(e.target.value); return sel; }, false); } }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
     const staff = n?.staff || 1, cl = M.clefs[app.score.partIndex]?.[staff];
     const focus = bar.contains(document.activeElement) ? document.activeElement.title : null, left = bar.scrollLeft;
     bar.replaceChildren(
       h('span', { class: 'what' }, n ? (pitched ? nameOf(n) + n.octave : 'Rest') : 'No note picked'),
+      h('span', { class: 'grp' }, h('button', { type: 'button', title: 'Press this, then point at the place on the staff', class: 'add' + (adding ? ' on' : ''), 'aria-pressed': adding, onclick: () => { setAdding(!adding); ui.refresh(); } }, adding ? 'Done adding' : 'Add note')),
       h('span', { class: 'grp' }, b('↑', 'Up a step (↑)', () => E.move(sel, 1), { off: !pitched }), b('↓', 'Down a step (↓)', () => E.move(sel, -1), { off: !pitched }), h('button', { type: 'button', title: 'Press this, then play the right note on your keyboard', class: byEar ? 'on' : null, disabled: !n || n.grace, onclick: () => { byEar = !byEar; ui.refresh(); } }, 'Play it')),
       h('span', { class: 'grp' }, ...[[-1, '♭', 'Flat'], [0, '♮', 'Natural'], [1, '♯', 'Sharp']].map(([a, l, t]) => b(l, t, () => E.alter(sel, a), { on: pitched && n.alter === a, off: !pitched }))),
-      h('span', { class: 'grp' }, ...Object.keys(NOTE).map((t, i) => h('button', { type: 'button', title: `${LABEL[t]} (${i + 1})`, 'aria-label': LABEL[t], class: t === type ? 'on' : null, disabled: !n || n.grace, onclick: () => setLength(t) }, icon(t))), b('Dot', 'Dotted: half as long again (.)', () => E.dot(sel), { on: dots > 0, off: !n || n.grace }), b('Triplet', 'Three in the time of two, starting here', () => E.triplet(sel), { on: !!(n && kid(lead, 'time-modification')), off: !n || n.grace })),
+      h('span', { class: 'grp' }, ...Object.keys(NOTE).map((t, i) => h('button', { type: 'button', title: `${LABEL[t]} (${i + 1})`, 'aria-label': LABEL[t], class: t === (adding ? addType : type) ? 'on' : null, disabled: !adding && (!n || n.grace), onclick: () => { if (!adding) return setLength(t); addType = t; adder.set(true, t); ui.refresh(); } }, icon(t))), b('Dot', 'Dotted: half as long again (.)', () => E.dot(sel), { on: dots > 0, off: !n || n.grace }), b('Triplet', 'Three in the time of two, starting here', () => E.triplet(sel), { on: !!(n && kid(lead, 'time-modification')), off: !n || n.grace })),
       h('span', { class: 'grp' }, b('+ Note after', 'Add a note after this one', () => E.insertAfter(sel), { off: !n || n.grace }), b('+ In chord', 'Add a note above, played together', () => E.addToChord(sel), { off: !pitched || n.grace }), b('Tie', 'Hold on into the next note of the same pitch', () => { const r = E.tie(sel); if (r == null) toast('A tie needs the same note right after this one.'); return r; }, { off: !pitched || n.grace }), app.score.twoHands ? b('Other staff', 'Give this note to the other staff', () => E.otherHand(sel), { off: !n || n.grace }) : null, b('Delete', 'Delete (Del)', () => E.remove(sel), { hear: false })),
       h('span', { class: 'grp' }, pick('Key from here on', KEYS.map((k, i) => [i - 7, k + ' major']), M.key, v => E.signature(m, 'key', +v)), pick('Time from here on', [...new Set(['2/4', '3/4', '4/4', '5/4', '2/2', '3/8', '6/8', '9/8', '12/8', T])].map(x => [x, x]), T, v => E.signature(m, 'time', v.split('/'))), pick('Clef from here on', [['G,2', 'Treble clef'], ['F,4', 'Bass clef'], ...(cl && !['G,2', 'F,4'].includes(cl.sign + ',' + cl.line) ? [[cl.sign + ',' + cl.line, 'Other clef']] : [])], cl ? cl.sign + ',' + cl.line : 'G,2', v => { const [s, l] = v.split(','); E.signature(m, 'clef', [s, +l], staff); })),
       h('span', { class: 'grp' }, b('+ Measure', 'Add an empty measure after this one', () => E.insertMeasure(m), { off: false, hear: false }), b('− Measure', 'Delete this measure', () => { E.removeMeasure(m); return sel; }, { off: app.score.measures.length < 2, hear: false })),
@@ -127,7 +137,7 @@ export function createEditUI(app, { audio, library, toast }) {
   function review() {
     const list = doubts(); if (!list.length) return go(0);
     const cur = list[Math.min(reviewing.i, list.length - 1)], { d, m } = cur, M = app.score.measures[m], len = lengthProblem(app.score, m);
-    const why = d.reasons.filter(r => r.why !== 'length').map(r => r.text); if (len) why.unshift(len.text);
+    const why = d.reasons.filter(r => r.why !== 'length' && (r.why !== 'gap' || holed(m, d))).map(r => r.why === 'gap' ? 'There’s a gap here. A note may be missing.' : r.text); if (len) why.unshift(len.text);
     const fresh = panel.hidden, fixing = document.body.classList.contains('fixing'); panel.hidden = false; document.body.classList.add('reviewing'); panel.className = 'review';
     const next = () => { const i = reviewing.i; drop(d); go(i); };
     const canvas = h('canvas');
@@ -139,6 +149,8 @@ export function createEditUI(app, { audio, library, toast }) {
     panel.replaceChildren(words, h('figure', {}, canvas, h('figcaption', {}, 'From your page')));
     crop(canvas, m, d); if (fresh) app.view.shownSys = null;
   }
+  // a hole, or the rest that now stands in it: one the reader didn't see on the page
+  const holed = (m, d) => !!gapIn(app.score, m) || (d.notes || []).some(id => { const x = app.score.byId.get(id); return x && app.score.part.notes.some(n => n.m === m && n.rest && !n.wholeRest && n.voice === x.voice && !app.piece.info?.[n.id] && (n.t + n.dur === x.t || x.t + x.dur === n.t)); });
   const swapped = d => d.alt?.ids?.some(id => app.score.byId.has(id));
   // both readings keep their own note ids, so this still knows which is showing after an undo
   function swap(m, d) {
@@ -152,9 +164,22 @@ export function createEditUI(app, { audio, library, toast }) {
     const page = pts[0].page, on = pts.filter(p => p.page === page), size = 14;
     const x0 = Math.min(...on.map(p => p.x)) - size * 5, x1 = Math.max(...on.map(p => p.x)) + size * 5, y0 = Math.min(...on.map(p => p.y)) - size * 6, y1 = Math.max(...on.map(p => p.y)) + size * 6;
     const key = app.piece.id + '/' + page;
-    if (!urls.has(key)) urls.set(key, (async () => { const b = app.pageBlobs?.[page - 1] || await library.getPage(app.piece.id, page); return b ? createImageBitmap(b) : null; })());
-    const img = await urls.get(key).catch(() => null); if (!img || !canvas.isConnected) { if (!img) canvas.closest('figure')?.remove(); return; }
-    const w = x1 - x0, hh = y1 - y0, k = Math.min(3, Math.max(1, 900 / w)); canvas.width = w * k; canvas.height = hh * k; const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.imageSmoothingQuality = 'high'; c.drawImage(img, x0, y0, w, hh, 0, 0, w * k, hh * k);
+    if (!urls.has(key)) urls.set(key, (async () => { return app.pageBlobs?.[page - 1] || await library.getPage(app.piece.id, page) || null; })());
+    const blob = await urls.get(key).catch(() => null); if (!blob) { urls.delete(key); canvas.closest('figure')?.remove(); panel.classList.add('solo'); return; }
+    if (!canvas.isConnected) return;
+    const w = x1 - x0, hh = y1 - y0, k = Math.min(3, Math.max(1, 900 / w)), c = canvas.getContext('2d', { willReadFrequently: true });
+    // unpacked anew each time: an iPad throws away an unpacked picture it hasn't shown for a while and then draws nothing
+    const ways = [async () => { const i = new Image(), u = URL.createObjectURL(blob); try { i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 4000); } }, () => createImageBitmap(blob)];
+    let shown = false;
+    for (const way of ways) {
+      const img = await way().catch(() => null); if (!canvas.isConnected) return; if (!img) continue;
+      canvas.width = w * k; canvas.height = hh * k; c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.imageSmoothingQuality = 'high';
+      const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, a = Math.max(0, x0), b = Math.max(0, y0), sw = Math.min(W, x1) - a, sh = Math.min(H, y1) - b; if (sw <= 0 || sh <= 0) break;      // only what's on the page
+      c.drawImage(img, a, b, sw, sh, (a - x0) * k, (b - y0) * k, sw * k, sh * k); img.close?.();
+      const d = c.getImageData(0, 0, canvas.width, canvas.height).data; let low = 255, high = 0; for (let i = 0; i < d.length; i += 44) { if (d[i] < low) low = d[i]; if (d[i] > high) high = d[i]; }
+      if (high - low > 30) { shown = true; break; }
+    }
+    if (!shown) { canvas.replaceWith(h('p', { class: 'muted small' }, 'The picture of your page couldn’t be shown here.')); return; }
     // the reader knows roughly where along the line a note was: a light band shows it
     c.fillStyle = 'rgba(194,65,12,.18)'; const p = sel && info[sel]; if (p && p.page === page) c.fillRect((p.x - x0 - size * 1.4) * k, 0, size * 2.8 * k, canvas.height);
   }

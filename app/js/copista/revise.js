@@ -7,9 +7,9 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { duration, typeOf } from "./durations.js?v=0.1";
-import { inkRun } from "./ink.js?v=0.1";
-import { Fraction, upperMedian, ZERO } from "./py.js?v=0.1";
+import { duration, typeOf } from "./durations.js?v=0.2.4";
+import { inkRun } from "./ink.js?v=0.2.4";
+import { Fraction, upperMedian, ZERO } from "./py.js?v=0.2.4";
 
 const OVERFULL = new Fraction(7, 4);
 const STROKE = 0.9;

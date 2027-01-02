@@ -6,8 +6,8 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { Fraction } from "./py.js?v=0.1";
-import { CLASSES as TAXONOMY } from "./taxonomy.js?v=0.1";
+import { Fraction } from "./py.js?v=0.2.4";
+import { CLASSES as TAXONOMY } from "./taxonomy.js?v=0.2.4";
 
 export const CLASSES = TAXONOMY;
 export const CLS_ID = Object.fromEntries(CLASSES.map((c, i) => [c, i]));

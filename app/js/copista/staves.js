@@ -6,7 +6,7 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { median, percentile, percentileU8 } from "./py.js?v=0.1";
+import { median, percentile, percentileU8 } from "./py.js?v=0.2.4";
 
 /** copisteria's threshold (deliberately "not quite Otsu", see staves.py). */
 export function otsu(gray) {

@@ -26,7 +26,7 @@ if (location.protocol === 'http:' && !navigator.requestMIDIAccess && !/^(localho
 <link rel="icon" href="images/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/app.css?v=0.1">
+<link rel="stylesheet" href="css/app.css?v=0.2.4">
 </head>
 <body>
 <header class="bar" id="bar">
@@ -41,9 +41,10 @@ if (location.protocol === 'http:' && !navigator.requestMIDIAccess && !/^(localho
 </header>
 
 <main id="home" class="page">
+  <button id="backBtn" class="back-btn" type="button" hidden></button>
   <section class="hero">
     <h1>Play it at your own pace</h1>
-    <p>Open your sheet music and start playing. It waits for you at every note.</p>
+    <p>Open your sheet music and start playing. If you miss a note, it waits for you.</p>
     <div class="hero-btns">
       <button id="openBtn" class="btn primary big" type="button">Open music files</button>
       <button id="scanBtn" class="btn big" type="button">Scan a page or PDF</button>
@@ -55,9 +56,11 @@ if (location.protocol === 'http:' && !navigator.requestMIDIAccess && !/^(localho
 </main>
 
 <main id="scan" class="page" hidden>
+  <button id="scanBack" class="btn" type="button">← Back</button>
   <section class="card">
     <h1>Scan sheet music</h1>
     <p id="scanIntro">Add a photo, a scan or a PDF of <b>printed</b> music, one page after another.<span id="cameraLine" hidden> If you have a camera, you can use that.</span> Everything is read on this device; nothing is uploaded.</p>
+    <p id="scanHint" class="scan-hint" hidden>Tap a page to choose what’s read, for example to leave out a teacher’s part.</p>
     <ul id="scanPages" class="scan-pages"></ul>
     <div id="scanAdd" class="row">
       <button id="addPages" class="btn" type="button">Add pages</button>
@@ -90,6 +93,7 @@ if (location.protocol === 'http:' && !navigator.requestMIDIAccess && !/^(localho
       <select id="mode" class="pick" aria-label="How the music moves"><option value="wait">Wait for me</option><option value="pause">Pause on mistakes</option><option value="time">Play in time</option></select>
       <button id="scoreBtn" class="btn" type="button" aria-pressed="false" title="Shows how well you did when you finish or stop">Score</button>
       <button id="goBtn" class="btn" type="button" title="Counts you in for one measure">Start</button>
+      <button id="navBtn" class="btn" type="button" title="Your music, and opening or scanning more">Open music</button>
     </div>
     <div id="editBar" class="edit-bar" hidden></div>
     <div id="review" class="review" hidden></div>
@@ -114,6 +118,6 @@ if (location.protocol === 'http:' && !navigator.requestMIDIAccess && !/^(localho
 <div id="drop" class="drop" hidden><b>Drop it here</b></div>
 <input id="file" type="file" hidden>
 <noscript><p class="page">Notably Sheet Music Trainer runs in your browser and needs JavaScript turned on.</p></noscript>
-<script type="module" src="js/main.js?v=0.1"></script>
+<script type="module" src="js/main.js?v=0.2.4"></script>
 </body>
 </html>

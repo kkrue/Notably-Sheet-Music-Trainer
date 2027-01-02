@@ -1,7 +1,7 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // The second reader: copista, through a JavaScript port of copisteria (see js/copista/).
-import { recognizePage } from './copista/index.js?v=0.1';
-import { createModels, META_FILE, modelFiles } from './copista/runtime.js?v=0.1';
+import { recognizePage } from './copista/index.js?v=0.2.4';
+import { createModels, META_FILE, modelFiles } from './copista/runtime.js?v=0.2.4';
 
 const SIZE = '2m';
 let ready = null;

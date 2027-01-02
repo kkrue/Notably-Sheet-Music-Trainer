@@ -1,6 +1,6 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // Opens music files: MusicXML (.musicxml, .xml), compressed MusicXML (.mxl) and MuseScore (.mscz, .mscx).
-import { mscxToMusicXML } from './mscx.js?v=0.1';
+import { mscxToMusicXML } from './mscx.js?v=0.2.4';
 
 export const ACCEPT = '.musicxml,.xml,.mxl,.mscz,.mscx,.zip';
 

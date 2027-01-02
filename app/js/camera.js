@@ -1,6 +1,6 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // A camera inside the page, for browsers that open a file window when asked for the camera (the MIDIWeb app).
-import { h } from './ui.js?v=0.1';
+import { h } from './ui.js?v=0.2.4';
 
 export const cameraAllowed = () => window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
 

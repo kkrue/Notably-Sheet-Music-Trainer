@@ -5,7 +5,7 @@
 // Lengths: making a note shorter or longer keeps the measure adding up when it can (a rest takes
 // up the slack, or gives way). It never deletes other notes to make room: if they no longer fit,
 // they move along, and the measure is marked as too long for you to sort out.
-import { kids, kid, text, keyAlter, midiOf, STEPS } from './score.js?v=0.1';
+import { kids, kid, text, keyAlter, midiOf, STEPS } from './score.js?v=0.2.4';
 
 export const TYPES = [['whole', 4], ['half', 2], ['quarter', 1], ['eighth', .5], ['16th', .25], ['32nd', .125]];
 const ACC = { '-2': 'flat-flat', '-1': 'flat', 0: 'natural', 1: 'sharp', 2: 'double-sharp' };
@@ -337,6 +337,62 @@ export class Editor {
       slots.splice(i + 1, 0, add); this.relay(slots, i); this.close(M, new Set([v])); return nid;
     });
     return nid;
+  }
+  // Silence that nothing on the page shows (the reader leaves holes) becomes rests you can see, tap and take out: wherever
+  // a staff has nothing at all, in any of its voices. Nothing moves, so there's no undo for it.
+  showGaps() {
+    const { score } = this, part = score.part; let n = 0;
+    for (const meas of score.measures) {
+      if (!meas.els[part.index] || meas.length < meas.nominal) continue;       // a pickup, or cut short: nothing to go by
+      const here = part.notes.filter(x => x.m === meas.index && !x.grace), holes = [];
+      for (let staff = 1; staff <= part.staves; staff++) {
+        const on = here.filter(x => x.staff === staff && !x.chord).sort((a, b) => a.t - b.t); if (!on.length || on.some(x => x.wholeRest)) continue;
+        let t = 0; for (const x of on) { if (x.t > t + 1) holes.push({ staff, t, d: x.t - t, next: x }); t = Math.max(t, x.t + x.dur); }
+        if (meas.nominal > t + 1) holes.push({ staff, t, d: meas.nominal - t, next: on.at(-1) });
+      }
+      if (!holes.length) continue;
+      const M = this.open({ m: meas.index, part: part.index }); let added = 0;
+      for (const { staff, t, d, next } of holes) {
+        const at = this.slotOf(M, next), r = at ? this.rests(t, d, at.s.els[0]) : []; if (!r.length || r.reduce((a, x) => a + x.dur, 0) !== d) continue;
+        r.forEach(x => { if (part.staves > 1) this.set(x.els[0], 'staff', staff); }); at.slots.push(...r); at.slots.sort((a, b) => a.at - b.at); added++;
+      }
+      if (added) { this.close(M, new Set()); n += added; }
+    }
+    if (n) score.refresh(); return n;
+  }
+  // A new note at a place on the staff (see add-note.js): in a chord, in a gap or a rest, or squeezed in after another note
+  addAt({ m, staff, t, step, octave, type, dots = 0, chord = null, after = null, squeeze = false }) {
+    const { score } = this, part = score.part, meas = score.measures[m], alter = keyAlter(meas.keys[part.index] ?? 0, step), full = meas.implicit ? meas.length : meas.nominal;
+    const pitch = midiOf(step, alter, octave); if (pitch < 21 || pitch > 108) { this.why = 'That’s beyond the end of the keyboard.'; return null; }
+    const want = Math.round(TYPES.find(x => x[0] === type)[1] * score.D * (2 - 1 / 2 ** dots));
+    return this.change(() => {
+      const M = this.open({ m, part: part.index }), id = score.newId(), here = s => +(text(s.els[0], 'staff') || 1) === staff;
+      if (chord) {
+        const at = this.slotOf(M, { id: chord }), e = at.s.els[0].cloneNode(true); e.setAttribute('id', id); this.drop(e, 'tie', 'notations', 'beam', 'lyric', 'chord', 'accidental');
+        if (at.s.els.some(x => { const p = kid(x, 'pitch'); return p && text(p, 'step') === step && +text(p, 'octave') === octave; })) { this.why = 'That note is already there.'; return false; }
+        this.setPitch(e, step, alter, octave); this.put(e, this.el('chord')); at.s.els.push(e); this.sortChord(at.s); this.close(M, new Set([at.v])); return id;
+      }
+      const mine = [...M.voices].filter(([, x]) => x.some(here)).sort((a, b) => a[0] - b[0]), busy = x => x.some(s => !s.rest && s.at <= t && t < s.at + s.dur);
+      let v = after ? this.slotOf(M, { id: after }).v : (squeeze ? mine : mine.filter(([, x]) => !busy(x)))[0]?.[0], fresh = false;
+      if (v == null) { let k = staff === 1 ? 1 : staff * 4 - 3; while (M.voices.get(String(k))?.length) k++; v = String(k); M.voices.set(v, []); fresh = true; }
+      const slots = M.voices.get(v), e = this.el('note'); e.setAttribute('id', id); e.append(this.el('duration', want), this.el('voice', v)); if (part.staves > 1) e.append(this.el('staff', staff)); this.setPitch(e, step, alter, octave);
+      const add = { at: t, dur: want, els: [e], graces: [], rest: false };
+      if (squeeze) {
+        const i = after ? this.slotOf(M, { id: after }).i : -1; this.giveType(add, want, type, dots);
+        let need = want - Math.max(0, full - Math.max(0, ...slots.map(x => x.at + x.dur)));
+        for (let k = i + 1; k < slots.length && need > 0 && slots[k].rest; k++) { const cut = Math.min(need, slots[k].dur); slots[k].dur -= cut; slots[k].at += cut; need -= cut; slots[k].gone = slots[k].dur <= 0; slots[k].trim = true; }
+        slots.splice(i + 1, 0, add); this.relay(slots, i + 1); this.close(M, new Set([v])); return id;
+      }
+      const in3 = slots.find(s => s.rest && s.at === t && kid(s.els[0], 'time-modification'));
+      if (in3) { const x = in3.els[0]; x.setAttribute('id', id); this.setPitch(x, step, alter, octave); in3.rest = false; this.close(M, new Set([v])); return id; }
+      // as long as asked, or as long as fits before the next note
+      const next = Math.min(Math.max(full, t + 1), ...slots.filter(s => !s.rest && s.at > t).map(s => s.at)), fit = want <= next - t ? { dur: want, type, dots } : this.split(next - t)[0];
+      if (!fit) { this.why = 'There’s no room for a note there.'; return false; }
+      this.giveType(add, fit.dur, fit.type, fit.dots); const end = t + fit.dur, out = [];
+      for (const s of slots) { if (!s.rest || s.at >= end || s.at + s.dur <= t) { out.push(s); continue; } if (s.at < t) out.push(...this.rests(s.at, t - s.at, e)); if (s.at + s.dur > end) out.push(...this.rests(end, s.at + s.dur - end, e)); }
+      out.push(add); if (fresh) { if (t > 0) out.push(...this.rests(0, t, e)); if (end < full) out.push(...this.rests(end, full - end, e)); }
+      M.voices.set(v, out.sort((a, b) => a.at - b.at)); this.close(M, new Set([v])); return id;
+    });
   }
   tie(id) {
     const n = this.score.byId.get(id); if (!n || n.midi == null) return null;

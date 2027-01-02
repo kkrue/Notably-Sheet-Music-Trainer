@@ -1,30 +1,30 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // Ties the pieces together: the list of music, playing along, listening, and settings.
 // Editing lives in edit-ui.js and scanning in scan-ui.js.
-import { h, $, toast } from './ui.js?v=0.1';
-import { ACCEPT, openMusic, parseXml, toXmlText } from './files.js?v=0.1';
-import { Score, straight } from './score.js?v=0.1';
-import { Follower } from './follow.js?v=0.1';
-import { View } from './view.js?v=0.1';
-import { Editor } from './edit.js?v=0.1';
-import { dropRepeatedClefs } from './repair.js?v=0.1';
-import { createEditUI } from './edit-ui.js?v=0.1';
-import { createScanUI } from './scan-ui.js?v=0.1';
-import { createInput } from './input.js?v=0.1';
-import { createPiano } from './piano.js?v=0.1';
-import * as audio from './audio.js?v=0.1';
-import * as library from './library.js?v=0.1';
-import { createMetronome } from './metronome.js?v=0.1';
-import { browser, midiHelp, short as midiShort } from './midi-help.js?v=0.1';
-import { createMidiLog, keyName } from './midi-log.js?v=0.1';
-import { TimedRun, WEAK, VERY, weakest } from './timed.js?v=0.1';
-import { openBackup, restore, saveAll } from './backup.js?v=0.1';
-import { createAreas } from './areas.js?v=0.1';
-import { samples, sampleXml } from './samples.js?v=0.1';
+import { h, $, toast } from './ui.js?v=0.2.4';
+import { ACCEPT, openMusic, parseXml, toXmlText } from './files.js?v=0.2.4';
+import { Score, straight } from './score.js?v=0.2.4';
+import { Follower } from './follow.js?v=0.2.4';
+import { View } from './view.js?v=0.2.4';
+import { Editor } from './edit.js?v=0.2.4';
+import { dropRepeatedClefs } from './repair.js?v=0.2.4';
+import { createEditUI } from './edit-ui.js?v=0.2.4';
+import { createScanUI } from './scan-ui.js?v=0.2.4';
+import { createInput } from './input.js?v=0.2.4';
+import { createPiano } from './piano.js?v=0.2.4';
+import * as audio from './audio.js?v=0.2.4';
+import * as library from './library.js?v=0.2.4';
+import { createMetronome } from './metronome.js?v=0.2.4';
+import { browser, midiHelp, short as midiShort } from './midi-help.js?v=0.2.4';
+import { createMidiLog, keyName } from './midi-log.js?v=0.2.4';
+import { TimedRun, WEAK, VERY, weakest } from './timed.js?v=0.2.4';
+import { openBackup, restore, saveAll } from './backup.js?v=0.2.4';
+import { createAreas } from './areas.js?v=0.2.4';
+import { samples, sampleXml } from './samples.js?v=0.2.4';
 
 // ---------- Settings, kept between visits ----------
 const KEY = 'smt.settings.v1';
-const DEFAULTS = { source: null, mode: 'wait', weak: true, dev: false, oldSound: false, score: false, clearTop: false, hand: 'both', names: 'none', chords: false, chordStaff: true, keys: false, zoom: 1, last: null, samples: {}, repeats: true, otherHand: false, leniency: 'normal', sensitivity: 'normal' };
+const DEFAULTS = { source: null, mode: 'pause', weak: true, dev: false, oldSound: false, score: false, clearTop: false, hand: 'both', names: 'none', chords: false, chordStaff: true, keys: false, zoom: 1, last: null, samples: {}, repeats: true, otherHand: false, leniency: 'normal', sensitivity: 'normal' };
 const set = { ...DEFAULTS, ...(() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })() };
 if (typeof set.names === 'boolean') set.names = set.names ? 'both' : 'none';            // version 1.0 had a checkbox
 delete set.hide; delete set.speed;
@@ -42,28 +42,44 @@ const follow = new Follower({ onChange: onFollow, onEnd: () => { say('That’s t
 follow.leniency = set.leniency; audio.setOldSound(set.dev && set.oldSound);
 app.view = view; app.follow = follow;
 
+let unfinished = null;                                   // editing that was interrupted by a look at the music list
 const show = id => {
   if (id !== 'player') keepTitle(); flushSave();
   for (const x of ['home', 'scan', 'player']) $(x).hidden = x !== id;
+  set.atHome = id !== 'player'; saveSettings();
   if (id !== 'player') { stopMic(); metronome.stop(); $('ckMetro').checked = false; }
   document.body.dataset.page = id; closeMore(); if (id !== 'player') { stopRun(); stopListening(); document.title = 'Notably Sheet Music Trainer'; }
-  if (id !== 'player' && app.editing) editUI.toggle(false);
+  if (id !== 'player' && app.editing) unfinished = editUI.leave();
 };
 app.show = show;
 
 // ---------- Your music ----------
 async function home() {
-  show('home'); window.scrollTo(0, 0); set.last = null; saveSettings();
+  show('home'); window.scrollTo(0, 0);
   let mine = []; try { mine = await library.list(); } catch { /* storage blocked: pieces last for this visit only */ }
-  $('mine').hidden = !mine.length;
+  backButton(mine); $('mine').hidden = !mine.length;
   $('pieces').replaceChildren(...mine.map(p => h('li', {},
     h('button', { class: 'go', type: 'button', onclick: () => openPiece(p.id) }, h('b', {}, p.title || 'Untitled'), h('span', {}, [p.composer, p.doubts?.length ? `${p.doubts.length} measure${p.doubts.length > 1 ? 's' : ''} to check` : '', p.place ? `at measure ${p.place}` : ''].filter(Boolean).join(' · ') || `${p.measures} measures`)),
     h('button', { class: 'del', type: 'button', title: 'Remove from this list', 'aria-label': `Remove ${p.title}`, onclick: () => removePiece(p) }, '×'))));
   $('samples').replaceChildren(...samples.map(s => h('li', {}, h('button', { class: 'go', type: 'button', onclick: () => openSample(s.id) }, h('b', {}, s.title), h('span', {}, [s.composer, set.samples[s.id]?.place ? `at measure ${set.samples[s.id].place}` : s.level].join(' · '))))));
 }
+// The way back to the piece you were practicing
+function backButton(mine) {
+  const l = set.last, here = app.piece && app.score, p = here ? app.piece : l?.id ? mine.find(p => p.id === l.id) : l?.sample ? samples.find(s => s.id === l.sample) : null;
+  $('backBtn').hidden = !p; if (!p) return;
+  const place = here ? app.piece.place : p.place || set.samples[l.sample]?.place;
+  $('backBtn').replaceChildren(h('b', {}, `← Back to ${here ? $('pieceTitle').textContent : p.title || 'Untitled'}`), ' ', place && h('span', {}, `at measure ${place}`) || '');
+  $('backBtn').onclick = here ? back : lastPiece;
+}
+// Everything is still as it was: your place, the practice area, the marks
+async function back() {
+  show('player'); rememberPlace(); if (innerWidth !== wide) { wide = innerWidth; tall = innerHeight; await redraw({ keepScroll: true }); }
+  if (set.source && !(set.source === 'midi' && input.status.state === 'denied')) useSource(set.source, true); showInput(); if (set.source) checkHow(); else if (!$('dlg').open) askHow();
+  buildPiano(); view.shownSys = null; showStep(); if (unfinished) { const was = unfinished; unfinished = null; editUI.resume(was); }
+}
 async function removePiece(p) {
   if (!confirm(`Remove “${p.title || 'Untitled'}” from this browser? The file you opened isn’t touched, but changes you made here are lost unless you saved a copy.`)) return;
-  clearTimeout(rememberPlace.t); if (pending?.piece.id === p.id) { clearTimeout(saveTimer); pending = null; } if (app.piece?.id === p.id) app.piece = null;
+  clearTimeout(rememberPlace.t); if (pending?.piece.id === p.id) { clearTimeout(saveTimer); pending = null; } if (app.piece?.id === p.id) app.piece = null; if (set.last?.id === p.id) { set.last = null; saveSettings(); }
   await library.remove(p.id); home();
 }
 const isPicture = f => /^image\/|pdf$/i.test(f.type) || /\.(pdf|png|jpe?g|heic|webp|tiff?)$/i.test(f.name);
@@ -105,7 +121,7 @@ function report({ added, same, beside, bad }) {
 async function saveAllMusic() {
   try {
     flushSave(); if (app.piece?.id) await library.put(app.piece);
-    const { blob, count: n } = await saveAll('0.1'), d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+    const { blob, count: n } = await saveAll('0.2.4'), d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
     if (await saveFile(blob, `My sheet music ${day}.zip`) !== false) toast(`${count(n, 'piece')} in one file. Open it here or on another device to put them back.`, 5000);
   } catch (e) { console.error(e); toast('Your music couldn’t be saved: ' + (e.message || e), 6000); }
 }
@@ -136,11 +152,12 @@ app.addPiece = addPiece;
 async function openPiece(id, pos = null, speed) { const p = await library.get(id).catch(() => null); if (!p) return home(); if (pos != null) p.pos = pos; if (speed !== undefined) p.bpm = speed; p.opened = Date.now(); library.put(p).catch(() => {}); showPiece(p); }
 async function openSample(id) { await showPiece({ id: null, sample: id, title: '', xml: sampleXml(id), pos: set.samples[id]?.pos || 0, bpm: set.samples[id]?.bpm, weak: set.samples[id]?.weak, areas: set.samples[id]?.areas }); }
 // Back to the piece that was open when the page was last closed
-function resume() { const l = set.last; if (l?.id) return openPiece(l.id, l.pos, l.bpm); if (l?.sample && samples.some(s => s.id === l.sample)) return openSample(l.sample); return home(); }
+const resume = () => set.atHome ? home() : lastPiece();
+function lastPiece() { const l = set.last; if (l?.id) return openPiece(l.id, l.pos, l.bpm); if (l?.sample && samples.some(s => s.id === l.sample)) return openSample(l.sample); return home(); }
 
 let showing = 0;
 async function showPiece(piece, pages = null, fresh = false) {
-  const job = ++showing; lastRun = null; showScore(); show('player'); stopRun(); stopListening(); weakButton(); loop = active = null; follow.loop = null; view.marks = new Map(); view.range = null; view.areas.set([], null, true);
+  const job = ++showing; unfinished = null; lastRun = null; showScore(); show('player'); stopRun(); stopListening(); weakButton(); loop = active = null; follow.loop = null; view.marks = new Map(); view.range = null; view.areas.set([], null, true);
   if (app.editing) editUI.toggle(false);
   $('score').replaceChildren(h('p', { class: 'busy-note' }, 'Getting your music ready…'));
   try {
@@ -155,7 +172,7 @@ async function showPiece(piece, pages = null, fresh = false) {
     if (set.source && !(set.source === 'midi' && input.status.state === 'denied')) useSource(set.source, true); showInput();
     if (set.source) checkHow(); else if (!$('dlg').open) askHow();
     if (fresh && piece.doubts?.length) editUI.review();
-  } catch (e) { console.error(e); toast(e.message || 'This music couldn’t be shown.', 6000); home(); }
+  } catch (e) { console.error(e); toast(e.message || 'This music couldn’t be shown.', 6000); app.piece = null; set.last = null; home(); }
 }
 function names(over = false) {
   $('pieceTitle').textContent = app.score.title || app.piece.title || 'Untitled'; $('pieceBy').textContent = app.score.composer;
@@ -325,7 +342,7 @@ async function useSource(src, opening) {
   if (src === 'screen') showKeys();
   if (src === 'mic' && !mic && !micJob && !micPaused) {
     const job = micJob = Date.now() + Math.random();
-    const { startListening, SENSITIVITY } = await import('./listen.js?v=0.1');
+    const { startListening, SENSITIVITY } = await import('./listen.js?v=0.2.4');
     const got = await startListening({ keep: set.dev, sensitivity: SENSITIVITY[set.sensitivity], onNoteOn: (m, s, t) => { if (set.source === 'mic' && !app.editing && !listening && !$('player').hidden) playNote(m, t, 'mic'); }, onNoteOff() {},
       expected: () => $('player').hidden || app.editing || listening ? new Set() : run ? run.expected : new Set(follow.step?.notes.map(n => n.midi) || []), next: () => run || set.mode !== 'wait' || set.leniency === 'exact' || $('player').hidden || app.editing || listening ? null : follow.next, onMissed: () => follow.catchUp(), quietUntil: () => audio.soundingUntil(), onState: s => { micState = s; showInput(); } });
     if (micJob !== job) got?.stop(); else { mic = got; micJob = 0; }
@@ -348,13 +365,13 @@ async function saveFile(blob, name) {
 }
 function saveSound() {
   if (!mic || mic.seconds < 2) return toast('There’s no sound yet. Play something first.');
-  const blob = mic.recording({ version: '0.1', title: app.score?.title, hand: set.hand, mode: set.mode, leniency: set.leniency, sensitivity: set.sensitivity, bpm: app.score ? bpm() : null, step: follow.pos, steps: follow.seq.map(s => [...new Set(s.notes.map(n => n.midi))]) });
+  const blob = mic.recording({ version: '0.2.4', title: app.score?.title, hand: set.hand, mode: set.mode, leniency: set.leniency, sensitivity: set.sensitivity, bpm: app.score ? bpm() : null, step: follow.pos, steps: follow.seq.map(s => [...new Set(s.notes.map(n => n.midi))]) });
   saveFile(blob, 'piano-sound-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json');
 }
 // What the keyboard sent, to save or copy (some iPad browsers can't save a file)
 function showMidiLog() {
   if (!midiLog.count) return toast('Nothing has been recorded yet. Play something first.');
-  const text = midiLog.text(['Notably Sheet Music Trainer 0.1', `Piece: ${app.score?.title || app.piece?.title || 'Untitled'}`, `Hand: ${hand}, mode: ${set.mode}, note names: ${set.names}`, 'Now: ' + waiting()]);
+  const text = midiLog.text(['Notably Sheet Music Trainer 0.2.4', `Piece: ${app.score?.title || app.piece?.title || 'Untitled'}`, `Hand: ${hand}, mode: ${set.mode}, note names: ${set.names}`, 'Now: ' + waiting()]);
   const box = h('textarea', { class: 'midi-log', readonly: true, rows: 14, spellcheck: false, 'aria-label': 'MIDI recording' }); box.value = text;
   const copy = async () => { try { await navigator.clipboard.writeText(text); } catch { box.focus(); box.select(); box.setSelectionRange(0, text.length); if (!document.execCommand('copy')) return toast('Copy it from the box by hand.'); } toast('Copied.'); };
   dialog(h('h2', {}, 'MIDI recording'), h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => saveFile(new Blob([text], { type: 'text/plain' }), 'midi-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.txt') }, 'Save'), h('button', { class: 'btn', type: 'button', onclick: copy }, 'Copy')), box);
@@ -641,30 +658,30 @@ function inputDialog(rest = null) {
     if (set.source === 'mic') t = { denied: 'The microphone is blocked. Allow it for this page in the browser’s site settings.', insecure: 'The microphone only works when the address starts with https.', nomic: 'No microphone was found.', waiting: 'Tap or click anywhere, and the app starts listening.' }[micState] || 'Put the microphone near the piano. It’s surest with single notes and small chords, so big chords needn’t be complete.';
     note.textContent = t; note.hidden = !t;
     extra.replaceChildren(...(set.source === 'mic' ? [micPaused ? h('p', {}, h('button', { class: 'btn', type: 'button', onclick: () => useSource('mic') }, 'Start listening'), ' The microphone is off.') : h('div', { class: 'level' }, level), h('div', { class: 'pair' }, h('label', { class: 'field' }, 'Notes it must hear in chords', h('select', { onchange: e => { set.leniency = follow.leniency = e.target.value; saveSettings(); } }, [['easy', 'A few of them (easiest)'], ['normal', 'Most of them'], ['exact', 'Every one']].map(([v, l]) => h('option', { value: v, selected: v === set.leniency }, l)))),
-      h('label', { class: 'field' }, 'Your playing is', h('select', { onchange: async e => { set.sensitivity = e.target.value; saveSettings(); const { SENSITIVITY } = await import('./listen.js?v=0.1'); mic?.setSensitivity(SENSITIVITY[set.sensitivity]); } }, [['low', 'Loud, or the room is noisy'], ['normal', 'Normal'], ['high', 'Quiet']].map(([v, l]) => h('option', { value: v, selected: v === set.sensitivity }, l)))))] : []));
+      h('label', { class: 'field' }, 'Your playing is', h('select', { onchange: async e => { set.sensitivity = e.target.value; saveSettings(); const { SENSITIVITY } = await import('./listen.js?v=0.2.4'); mic?.setSensitivity(SENSITIVITY[set.sensitivity]); } }, [['low', 'Loud, or the room is noisy'], ['normal', 'Normal'], ['high', 'Quiet']].map(([v, l]) => h('option', { value: v, selected: v === set.sensitivity }, l)))))] : []));
   };
   dialog(h('h2', {}, rest ? 'Settings' : 'How will you play?'), rest && h('h3', {}, 'How you play'), ...[['midi', 'Digital piano or keyboard (MIDI)', 'Connected by USB or Bluetooth. The most exact.'], ['mic', 'Acoustic piano', 'Listens through the microphone. Nothing is sent anywhere.'], ['screen', 'No piano', 'Tap or click the keys, or use the letters on your computer keyboard: A is C, W is C♯, and so on.']].map(([v, t, d]) => h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'src', checked: set.source === v, onclick: () => { if (v === 'screen' && set.source === v) showKeys(); }, onchange: async () => { const p = useSource(v); more(); rest?.showDev(); await p; more(); } }), h('div', {}, h('b', {}, t), h('span', {}, d)))), fixBox, note, extra, ...(rest?.body || []));
   showInput.more = more; more(); timer = setInterval(() => { if (!$('dlg').open) return clearInterval(timer); level.style.width = (mic?.level || 0) * 100 + '%'; }, 80);
 }
 function help() {
   dialog(h('h2', {}, 'How it works'),
-    h('p', {}, 'Open a piece and play the blue notes. When you’ve played them all, the music moves on to the next ones. On a MIDI keyboard, the notes of a chord have to be held down together. It waits as long as you need, and ignores wrong notes.'),
+    h('p', {}, 'Open a piece and play the blue notes. The music moves at the speed in the box at the top, and if you miss a note it stops until you’ve played it. To take as long as you need on every note, choose Wait for me from the list beside the speed. On a MIDI keyboard, the notes of a chord have to be held down together.'),
     h('h3', {}, 'Start anywhere'), h('p', {}, 'Tap any note or measure to go there. It begins when you play what’s under the blue bar. (Not while Score is on.)'),
     h('h3', {}, 'Make it easier'), h('ul', {}, h('li', {}, 'Practice one staff at a time with Top and Bottom.'), h('li', {}, 'Under View, Note names puts the letters in the notes: in both clefs, or only the one you’re still learning. Keyboard shows which keys to press.'), h('li', {}, 'Chord names, also under View, names the chords on each staff by itself: the top staff’s above it, the bottom staff’s below. A chord needs three different notes. Untick Chord identification by staff to name everything that sounds together instead.'), h('li', {}, 'Hear it plays from where you are, at the speed in the box beside it. Type a number there, or use − and +. Clear it to go back to the written speed.'), h('li', {}, 'Practice a hard spot over and over: see below.')),
     h('h3', {}, 'Practice a hard spot'), h('p', {}, 'Press and hold a measure, then slide to the last one you want (with a mouse, just drag). That area repeats until you leave it. Drag the handles at its ends to change it. Once you can play it, press Run-up +1 a few times, so you also practice getting into it. Whole piece takes you back. Areas are kept with the piece: tap the numbers over one to practice it again, or × to remove it. You can also type the measures under More.'), h('h3', {}, 'Three ways to play'), h('p', {}, 'Wait for me stops at every note until you’ve played it. Pause on mistakes keeps the beat, but when you miss a note everything stops until you’ve played it, and the beat picks up from there. An extra wrong note doesn’t stop it. Play in time never stops. Choose one from the list beside the speed.'), h('p', {}, 'Turn on Score to see how well you did when you finish or stop. It starts at 100%: a missed note costs a full note, and an extra one, or one well off the beat, costs half. While Score is on, touching the music doesn’t move you.'), h('p', {}, 'In the last two the music moves at the speed you’ve set. Play the first note to begin, or press Start (or the space bar) to be counted in. Notes you get turn green, missed ones red. Afterwards your weak measures are shaded red, darker where more went wrong: missed notes, wrong ones, and notes well off the beat. One button then lets you practice the weakest spot over and over. Untick Weak spots under View to turn the red off, or press Clear at the bottom to erase it along with the score. From the top erases the colored notes and the score; in Settings, you can have it erase the red measures too.'),
-    h('h3', {}, 'Keep time'), h('p', {}, 'The metronome button beside the speed clicks at the speed you’ve set. The music still waits for you, and the louder click moves to the first beat of the measure as you play along.'),
+    h('h3', {}, 'Keep time'), h('p', {}, 'The metronome button beside the speed clicks at the speed you’ve set. In Wait for me, the music still waits for you, and the louder click moves to the first beat of the measure as you play along.'),
     h('h3', {}, 'Switch between MIDI and the microphone'), h('p', {}, 'Press the cog at the top (Settings) and choose how you play. The button beside it shows what you’re using now, and opens the same choice.'),
     h('h3', {}, 'My MIDI keyboard doesn’t connect'), h('p', {}, browser === 'firefox' ? 'You’re using Firefox, which needs an extra step for MIDI. Chrome and Edge are simpler. ' : 'Chrome and Edge work best. Firefox needs an extra step, and Safari can’t use MIDI. '), h('button', { class: 'btn small', type: 'button', onclick: () => { if (set.source !== 'midi') useSource('midi'); inputDialog(); } }, 'Check my keyboard'),
     h('h3', {}, 'Scanned music'), h('p', {}, 'Measures shaded yellow are ones the app wasn’t sure of. The Check button at the bottom shows them beside the original page so you can put them right.'),
     h('h3', {}, 'Editing'), h('p', {}, 'Press Edit the music, under More, and tap a note. Then ', h('kbd', {}, '↑'), ' ', h('kbd', {}, '↓'), ' move it, ', h('kbd', {}, 'A'), '–', h('kbd', {}, 'G'), ' name it, ', h('kbd', {}, '1'), '–', h('kbd', {}, '6'), ' set its length (whole to 32nd), ', h('kbd', {}, '.'), ' adds a dot, ', h('kbd', {}, 'Delete'), ' takes it out. You can also just play the right note on your keyboard.'),
     h('h3', {}, 'Your music stays yours'), h('p', {}, 'Everything happens in this browser. Pieces are kept here, on this device only, so keep a backup: Save all my music, on the first page, puts every piece into one file. Open that file here or on another device to put them back.'),
-    h('p', { class: 'muted small' }, 'Notably Sheet Music Trainer 0.1 © 2026 Nature and Arts, LLC. ', h('a', { href: 'licenses.html', target: '_blank' }, 'Built with these open-source projects')));
+    h('p', { class: 'muted small' }, 'Notably Sheet Music Trainer 0.2.4 © 2026 Nature and Arts, LLC. ', h('a', { href: 'licenses.html', target: '_blank' }, 'Built with these open-source projects')));
 }
 
 // ---------- Buttons ----------
 const editUI = createEditUI(app, { audio, library, toast });
 const scanUI = createScanUI(app, { toast });
-$('homeBtn').onclick = home; $('openBtn').onclick = () => { const f = $('file'); f.accept = /iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 ? '' : ACCEPT; f.multiple = true; f.value = ''; f.onchange = () => f.files.length && openFiles([...f.files]); f.click(); };
+$('homeBtn').onclick = $('navBtn').onclick = $('scanBack').onclick = home; $('openBtn').onclick = () => { const f = $('file'); f.accept = /iPad|iPhone|Macintosh.*Mobile/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 ? '' : ACCEPT; f.multiple = true; f.value = ''; f.onchange = () => f.files.length && openFiles([...f.files]); f.click(); };
 $('saveAllBtn').onclick = saveAllMusic;
 $('scanBtn').onclick = () => { show('scan'); scanUI.enter(); window.scrollTo(0, 0); };
 for (const m of document.querySelectorAll('.mic-btn')) m.onclick = () => { if (micPaused) useSource('mic'); else { micPaused = true; stopMic(); } }; $('inputBtn').onclick = () => inputDialog(); $('settingsBtn').onclick = settingsDialog; $('helpBtn').onclick = help; $('dlg').querySelector('.x').onclick = () => $('dlg').close(); $('dlg').onclick = e => { if (e.target === $('dlg') && !$('dlg').dataset.ask) $('dlg').close(); };

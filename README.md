@@ -1,6 +1,6 @@
 # Notably Sheet Music Trainer
 
-A free, browser-based trainer for learning a piece at the piano. Open your sheet music or scan a printed page, and play. The music waits for you at every note.
+A free, browser-based trainer for learning a piece at the piano. Open your sheet music or scan a printed page, and play. If you miss a note, the music waits for you.
 
 **Try it: <https://notably-music.com/sheet-music-trainer/>**
 
@@ -8,7 +8,8 @@ A free, browser-based trainer for learning a piece at the piano. Open your sheet
 
 - Opens MusicXML and MuseScore files, and scans printed music from photos, scans or PDFs
 - Listens to a MIDI keyboard (USB or Bluetooth) or a real piano through the microphone, or you can play the keys on the screen
-- Three ways to play: it waits for every note, keeps time but pauses on mistakes, or keeps time all the way through
+- Three ways to play: it keeps time but pauses on mistakes (how it starts), waits for every note, or keeps time all the way through
+- Leaves out the parts of a scanned page you don't want, such as a teacher's accompaniment: draw boxes over them, or around what to keep
 - Practice one staff at a time, or repeat a hard spot until you have it
 - Shows note names and chord names if you want them
 - Runs entirely in the browser. Your music and the sound of your playing never leave your device
@@ -63,7 +64,9 @@ If the app helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/kurt2
 | `view.js` | drawing with Verovio, the blue bar, note names, chord names, hidden notes, tapping |
 | `chords.js` | names chords, for each staff or for everything together; leaves unclear beats blank |
 | `edit.js`, `edit-ui.js` | editing with undo; checking doubtful measures against the page |
+| `add-note.js` | adding a note by pointing at its place on either staff |
 | `scan-ui.js`, `scan-worker.js` | adding pages; running both readers off the main thread |
+| `blocks.js` | choosing what's read on a scanned page: leave out the boxes (a teacher's accompaniment) or keep only them; both readers see blank paper elsewhere |
 | `camera.js` | a camera inside the page, for the MIDIWeb app, which opens a file window instead (https only) |
 | `check.js`, `repair.js` | finds doubtful measures; repairs duplets that were read as plain eighths |
 | `copista/`, `second-opinion.js` | the second reader (JavaScript port of copisteria) |

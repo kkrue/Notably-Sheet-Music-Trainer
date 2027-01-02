@@ -5,10 +5,10 @@
 // JavaScript port of copisteria (Apache-2.0, Copyright 2026 KobiMusic,
 // https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { detectPage } from "./detect.js?v=0.1";
-import { dropFingerings } from "./fingerings.js?v=0.1";
-import { readRevised } from "./read.js?v=0.1";
-import { write } from "./write.js?v=0.1";
+import { detectPage } from "./detect.js?v=0.2.4";
+import { dropFingerings } from "./fingerings.js?v=0.2.4";
+import { readRevised } from "./read.js?v=0.2.4";
+import { write } from "./write.js?v=0.2.4";
 
 /**
  * Recognize one page.

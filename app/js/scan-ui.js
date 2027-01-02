@@ -1,12 +1,13 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // Adding pages, reading them (scan-worker.js), checking the result (check.js), and opening it.
-import { browser } from './midi-help.js?v=0.1';
-import { h, $ } from './ui.js?v=0.1';
-import { cameraAllowed, openCamera } from './camera.js?v=0.1';
-import { parseXml } from './files.js?v=0.1';
-import { Score } from './score.js?v=0.1';
-import { findDoubts, takeInfo } from './check.js?v=0.1';
-import { repair } from './repair.js?v=0.1';
+import { browser } from './midi-help.js?v=0.2.4';
+import { h, $ } from './ui.js?v=0.2.4';
+import { cameraAllowed, openCamera } from './camera.js?v=0.2.4';
+import { parseXml } from './files.js?v=0.2.4';
+import { Score } from './score.js?v=0.2.4';
+import { findDoubts, takeInfo } from './check.js?v=0.2.4';
+import { repair } from './repair.js?v=0.2.4';
+import { editBlocks, overlay, paintOver, skipped, turned } from './blocks.js?v=0.2.4';
 
 // an iPad or iPhone gives a page little memory, and its graphics chip hasn't been tried with these networks
 const device = browser === 'ios' ? { small: true, gpu: false } : browser === 'safari' ? { gpu: false } : {};
@@ -14,7 +15,7 @@ const MAX = device.small ? 2800 : 3600;                       // longest side of
 // an iPad browser with MIDI is the MIDIWeb app
 const midiweb = browser === 'ios' && !!navigator.requestMIDIAccess;
 export function createScanUI(app, { toast }) {
-  let pages = [], worker = null, id = 0, wait = new Map(), busy = false, onProgress = () => {};
+  let pages = [], worker = null, id = 0, wait = new Map(), busy = false, turning = false, onProgress = () => {};
 
   const ui = {
     enter() { draw(); },
@@ -37,7 +38,7 @@ export function createScanUI(app, { toast }) {
     return pack(c, name);
   }
   // a page waits as a compressed picture; only the one being read is unpacked
-  async function pack(c, name) { const p = { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .92)), name, thumb: thumb(c), state: '' }; c.width = c.height = 0; return p; }
+  async function pack(c, name) { const p = { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .92)), name, thumb: thumb(c), state: '', w: c.width, h: c.height, blocks: [], keep: false }; c.width = c.height = 0; return p; }
   async function unpack(p) { const img = await createImageBitmap(p.blob), c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0); img.close(); return c; }
   function thumb(c) { const t = document.createElement('canvas'), k = 300 / Math.max(c.width, c.height); t.width = c.width * k; t.height = c.height * k; const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', .8); }
   async function addPdf(f) {
@@ -51,11 +52,17 @@ export function createScanUI(app, { toast }) {
     if (doc.numPages > 40) toast(`Added the first 40 of ${doc.numPages} pages. Scan the rest as a second piece.`, 6000);
   }
 
+  // Nothing else may touch the page until it has turned: its blocks turn with it
+  async function turn(p) {
+    if (turning) return; turning = true; draw();
+    try { const q = await toPage(await createImageBitmap(p.blob), p.name, 90), i = pages.indexOf(p); q.blocks = turned(p.blocks); q.keep = p.keep; if (i >= 0) pages[i] = q; } finally { turning = false; draw(); }
+  }
   function draw() {
     $('scanPages').replaceChildren(...pages.map((p, i) => h('li', { class: p.state },
-      h('img', { class: 'thumb', src: p.thumb, alt: `Page ${i + 1}` }),
-      h('div', { class: 'ops', hidden: busy }, h('button', { type: 'button', title: 'Move earlier', 'aria-label': `Move page ${i + 1} earlier`, disabled: !i, onclick: () => { pages.splice(i - 1, 0, pages.splice(i, 1)[0]); draw(); } }, '←'), h('button', { type: 'button', title: 'Turn', 'aria-label': `Turn page ${i + 1}`, onclick: async () => { pages[i] = await toPage(await createImageBitmap(p.blob), p.name, 90); draw(); } }, '↻'), h('button', { type: 'button', title: 'Take out', 'aria-label': `Remove page ${i + 1}`, onclick: () => { pages.splice(i, 1); draw(); } }, '×')))));
-    $('readBtn').disabled = busy || !pages.length; $('readBtn').textContent = busy ? 'Reading…' : pages.length > 1 ? `Read these ${pages.length} pages` : 'Read the music';
+      h('button', { class: 'page-pick', type: 'button', disabled: busy || turning, title: 'Choose what’s read on this page', 'aria-label': `Page ${i + 1}: choose what’s read`, onclick: () => editBlocks(pages, i, draw) }, h('img', { class: 'thumb', src: p.thumb, alt: '' }), overlay(p, skipped(p, pages))),
+      h('div', { class: 'ops', hidden: busy }, h('button', { type: 'button', title: 'Move earlier', 'aria-label': `Move page ${i + 1} earlier`, disabled: !i, onclick: () => { pages.splice(i - 1, 0, pages.splice(i, 1)[0]); draw(); } }, '←'), h('button', { type: 'button', title: 'Turn', 'aria-label': `Turn page ${i + 1}`, onclick: () => turn(p) }, '↻'), h('button', { type: 'button', title: 'Take out', 'aria-label': `Remove page ${i + 1}`, onclick: () => { pages.splice(i, 1); draw(); } }, '×')))));
+    $('scanHint').hidden = busy || !pages.length;
+    $('readBtn').disabled = busy || turning || !pages.length; $('readBtn').textContent = busy ? 'Reading…' : pages.length > 1 ? `Read these ${pages.length} pages` : 'Read the music';
     $('scanAdd').hidden = busy; $('stopScan').hidden = !busy; $('addPages').textContent = pages.length ? 'Add more pages' : 'Add pages'; $('addPages').classList.toggle('primary', !pages.length);
     // the MIDIWeb app (an iPad browser with MIDI) opens the Files window even when asked for the camera
     // so there the page shows the camera itself, which browsers only allow on https
@@ -64,7 +71,7 @@ export function createScanUI(app, { toast }) {
   }
   function call(task, o = {}, transfer = []) {
     if (!worker) {
-      worker = new Worker(new URL('./scan-worker.js?v=0.1', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./scan-worker.js?v=0.2.4', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data: m }) => { if (m.progress) return onProgress(m.progress); const w = wait.get(m.id); wait.delete(m.id); m.error ? w?.[1](new Error(m.error)) : w?.[0](m.result); };
       worker.onerror = e => { for (const [, r] of wait.values()) r(new Error(e.message || 'The reader stopped working.')); wait.clear(); worker = null; };
     }
@@ -80,7 +87,7 @@ export function createScanUI(app, { toast }) {
     try {
       await call('clear'); const second = []; let notes = 0; const empty = [];
       for (let i = 0; i < n; i++) {
-        const p = pages[i], of = n > 1 ? `Page ${i + 1} of ${n}: ` : '', c = await unpack(p); p.state = 'busy'; draw(); let looks = 0; const guess = Math.max(1, Math.ceil(c.width * c.height / 9e6 * 4));
+        const p = pages[i]; if (skipped(p, pages)) continue; const of = n > 1 ? `Page ${i + 1} of ${n}: ` : '', c = await unpack(p); p.state = 'busy'; draw(); let looks = 0; const guess = Math.max(1, Math.ceil(c.width * c.height / 9e6 * 4));
         onProgress = q => {
           if (q.stage === 'start') set(i, .02, of + 'starting the reader…');
           if (q.stage === 'fetch') set(i, .03, `Fetching ${q.label} (first time only): ${Math.round(q.ratio * 100)}%`);
@@ -88,7 +95,7 @@ export function createScanUI(app, { toast }) {
           if (q.stage === 'read') set(i, .4 + .45 * (1 - 1 / (1 + q.staff * .5)), of + `reading line ${q.staff}…`);
           if (q.stage === 'second') set(i, .88, of + 'reading it a second time to double-check…');
         };
-        const g = grey(c), width = c.width, height = c.height; c.width = c.height = 0;
+        const width = c.width, height = c.height, g = paintOver(grey(c), width, height, p.blocks, p.keep); c.width = c.height = 0;
         const r = await call('read', { page: i + 1, pixels: g, width, height, ...device });
         if (r.notes < 0) { empty.push(i + 1); p.state = ''; continue; } notes += r.notes;
         try { const s = await call('second', { page: i + 1, pixels: g, width, height, ...device }); second.push({ page: i + 1, xml: s.xml }); } catch (e) { console.warn('second reader', e); }

@@ -9,8 +9,8 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { duration, typeOf } from "./durations.js?v=0.1";
-import { barBox } from "./front.js?v=0.1";
+import { duration, typeOf } from "./durations.js?v=0.2.4";
+import { barBox } from "./front.js?v=0.2.4";
 import {
 	cmpTuple,
 	Fraction,
@@ -20,15 +20,15 @@ import {
 	pyMod,
 	pyRound,
 	ZERO,
-} from "./py.js?v=0.1";
+} from "./py.js?v=0.2.4";
 import {
 	keyAlter,
 	TIMES,
 	TUPLETS,
 	TYPE_ORDER,
 	TYPE_QUARTERS,
-} from "./vocab.js?v=0.1";
-import { El, toXmlString } from "./xml.js?v=0.1";
+} from "./vocab.js?v=0.2.4";
+import { El, toXmlString } from "./xml.js?v=0.2.4";
 
 const REAL = 0.5;
 const ONSET_P = 0.6;

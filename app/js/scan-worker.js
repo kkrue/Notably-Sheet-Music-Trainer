@@ -131,7 +131,7 @@ const TASKS = {
   },
   async second(m) {
     await loadOrt(m.gpu !== false);
-    const { readPage } = await import('./second-opinion.js?v=0.1');
+    const { readPage } = await import('./second-opinion.js?v=0.2.4');
     await letGo(f => f.startsWith('copista')); report({ stage: 'second' });
     return readPage({ data: m.pixels, width: m.width, height: m.height }, { ort, run: (f, x) => run(f, x), fetchKept, base: HERE + 'scan/models/' });
   },

@@ -5,8 +5,8 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { cmpTuple } from "./py.js?v=0.1";
-import { FAM_ID, family, N_VOICE } from "./vocab.js?v=0.1";
+import { cmpTuple } from "./py.js?v=0.2.4";
+import { FAM_ID, family, N_VOICE } from "./vocab.js?v=0.2.4";
 
 const K_CLS = 3;
 export const N_GEO = 13;

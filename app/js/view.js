@@ -2,9 +2,9 @@
 // Draws the score (with Verovio) and everything laid over it: the blue marker, note names,
 // chord names, and the marks on doubtful measures. Every drawn note carries the
 // id it has in the file, so what you tap is what the app knows about.
-import { nameOf } from './score.js?v=0.1';
-import { toXmlText } from './files.js?v=0.1';
-import { chordNames } from './chords.js?v=0.1';
+import { nameOf } from './score.js?v=0.2.4';
+import { toXmlText } from './files.js?v=0.2.4';
+import { chordNames } from './chords.js?v=0.2.4';
 
 const NS = 'http://www.w3.org/2000/svg';
 let toolkit = null;
@@ -217,13 +217,15 @@ export class View {
     let M = null, md = 1e9;
     for (const m of this.measureEls) { const dx = x < m.x ? m.x - x : x > m.x + m.w ? x - m.x - m.w : 0, dy = y < m.y ? m.y - y : y > m.b ? y - m.b : 0, d = dx * 2 + dy; if (d < md) { md = d; M = m; } }
     if (!M || md > s * 14) return null;
-    let note = null, nd = 1e9, near = null, xd = 1e9;
+    const off = l => Math.abs(y - l.y - l.h / 2), staff = 1 + M.staves.reduce((b, l, i) => off(l) < off(M.staves[b]) ? i : b, 0);
+    let note = null, nd = 1e9, near = null, xd = 1e9, here = null, hd = 1e9;      // here: the nearest on the staff that was tapped, rests too
     for (const n of this.score.part.notes) {
       if (n.m !== M.index) continue; const p = this.at.get(n.id); if (!p) continue;
       const dx = Math.abs(x - (p.x + p.w / 2)), dy = Math.abs(y - (p.y + p.h / 2)), d = Math.hypot(dx, dy);
       if (d < nd) { nd = d; note = n; }
       if (n.midi != null && dx < xd) { xd = dx; near = n; }
+      if (n.staff === staff && dx < hd) { hd = dx; here = n; }
     }
-    return { m: M.index, note: nd < s * 2.2 ? note : null, near, x, y, clef: clef && nd > s ? clef.i : null };
+    return { m: M.index, note: nd < s * 2.2 ? note : null, near, here, staff, x, y, clef: clef && nd > s ? clef.i : null };
   }
 }

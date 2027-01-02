@@ -7,7 +7,7 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { minBy, upperMedian } from "./py.js?v=0.1";
+import { minBy, upperMedian } from "./py.js?v=0.2.4";
 
 export function pairFeatures(syms, a, b, gapsMedian, nStaves, braced, aligned) {
 	const sp = (a.sp + b.sp) / 2;

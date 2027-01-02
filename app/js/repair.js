@@ -1,7 +1,7 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // Puts right slips the reader makes that the arithmetic of the measure gives away.
-import { kid, kids, text } from './score.js?v=0.1';
-import { Editor } from './edit.js?v=0.1';
+import { kid, kids, text } from './score.js?v=0.2.4';
+import { Editor } from './edit.js?v=0.2.4';
 
 export function repair(score) {
   const ed = new Editor(score), done = [];

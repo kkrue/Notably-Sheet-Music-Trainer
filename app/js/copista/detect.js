@@ -8,9 +8,9 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { resizeGrayLanczos } from "./image.js?v=0.1";
-import { pyRound, roundTo } from "./py.js?v=0.1";
-import { findStaves } from "./staves.js?v=0.1";
+import { resizeGrayLanczos } from "./image.js?v=0.2.4";
+import { pyRound, roundTo } from "./py.js?v=0.2.4";
+import { findStaves } from "./staves.js?v=0.2.4";
 
 export const TARGET_SP = 10.6;
 const IMGSZ_MIN = 640;

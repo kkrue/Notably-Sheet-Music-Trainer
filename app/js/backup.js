@@ -1,8 +1,8 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // All your music in one file: an ordinary zip with a MusicXML file for each piece, so any music program
 // can use it, plus a list of what only this app knows (your place, speed, weak spots, scanned pages).
-import { unzip, parseXml } from './files.js?v=0.1';
-import * as library from './library.js?v=0.1';
+import { unzip, parseXml } from './files.js?v=0.2.4';
+import * as library from './library.js?v=0.2.4';
 
 const LIST = 'sheet-music-trainer.json';
 const KEPT = ['title', 'composer', 'measures', 'added', 'opened', 'pos', 'place', 'bpm', 'weak', 'areas', 'doubts', 'info', 'part'];

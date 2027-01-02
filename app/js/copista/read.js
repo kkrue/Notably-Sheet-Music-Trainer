@@ -8,10 +8,10 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { pageArrays } from "./features.js?v=0.1";
-import { build } from "./front.js?v=0.1";
-import { roundTo } from "./py.js?v=0.1";
-import { missedBarLines } from "./revise.js?v=0.1";
+import { pageArrays } from "./features.js?v=0.2.4";
+import { build } from "./front.js?v=0.2.4";
+import { roundTo } from "./py.js?v=0.2.4";
+import { missedBarLines } from "./revise.js?v=0.2.4";
 import {
 	ALTERS,
 	CLASSES,
@@ -22,7 +22,7 @@ import {
 	POS_MAX,
 	TIMES,
 	TUPLETS,
-} from "./vocab.js?v=0.1";
+} from "./vocab.js?v=0.2.4";
 
 const PRIOR_HEADS = new Set(["real", "cls", "dots", "pos", "voice", "grace"]);
 // per-token row widths of the arrays fed to the model

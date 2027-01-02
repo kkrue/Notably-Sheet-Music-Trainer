@@ -2,7 +2,7 @@
 // Looks over a scanned score for places worth a human look:
 //   the beats in a measure don't add up · a tie leads nowhere · the reader wasn't sure of a note
 //   · the second reader saw something else there
-import { nameOf } from './score.js?v=0.1';
+import { nameOf } from './score.js?v=0.2.4';
 
 const sounding = (score, m) => score.part.notes.filter(n => n.m === m && n.midi != null && !n.grace);
 // What a measure plays, as comparable marks: when (in 48ths), which note
@@ -36,7 +36,23 @@ export function lengthProblem(score, m) {
   }
   const have = beatsText(score, m, M.length), want = beatsText(score, m, M.nominal);
   const unit = { 2: 'half notes', 4: 'beats', 8: 'eighths', 16: 'sixteenths' }[M.beatType] || 'beats';
-  return { why: 'length', text: `The notes add up to ${have} ${unit}; there should be ${want}.` };
+  // say which staff it is, when it's only one of them
+  const ends = [1, 2].map(s => Math.max(0, ...score.part.notes.filter(n => n.m === m && n.staff === s && !n.grace).map(n => n.t + n.dur))), off = ends.map(e => e !== M.nominal);
+  const who = score.part.staves === 2 && off[0] !== off[1] ? `The ${off[0] ? 'top' : 'bottom'} staff adds` : 'The notes add';
+  return { why: 'length', text: `${who} up to ${have} ${unit}; there should be ${want}.` };
+}
+
+// A voice with a hole in it that isn't a whole number of beats: gives the note after the hole
+export function gapIn(score, m) {
+  const M = score.measures[m], beat = 4 / M.beatType * score.D, voices = new Map(); let found = null;
+  for (const n of score.part.notes) if (n.m === m && !n.grace && !n.chord) { if (!voices.has(n.voice)) voices.set(n.voice, []); voices.get(n.voice).push(n); }
+  for (const v of voices.values()) {
+    v.sort((a, b) => a.t - b.t); let t = v[0].t, bad = Math.abs(t / beat - Math.round(t / beat)) > .02 ? v[0] : null;
+    for (const n of v) { if (Math.abs(n.t - t) > 1 && Math.abs((n.t - t) / beat - Math.round((n.t - t) / beat)) > .02) bad = n; if (n.t < t - 1) bad = n; t = n.t + n.dur; }
+    const left = M.length - t; if (left > 1 && (left < beat * .98)) bad = v[v.length - 1];
+    found ||= bad;
+  }
+  return found;
 }
 
 // info: Map note id → { page, x, y, length, pitch } (how sure the reader was)
@@ -47,14 +63,8 @@ export function findDoubts(score, info = new Map(), second = []) {
   score.measures.forEach((M, m) => { const p = lengthProblem(score, m); if (p) add(m, { ...p, weight: 5 }); });
   // a voice with a hole in it that isn't a whole number of beats, or two spellings of one note at once
   score.measures.forEach((M, m) => {
-    const here = score.part.notes.filter(n => n.m === m && !n.grace), beat = 4 / M.beatType * score.D, voices = new Map();
-    for (const n of here) if (!n.chord) { if (!voices.has(n.voice)) voices.set(n.voice, []); voices.get(n.voice).push(n); }
-    for (const v of voices.values()) {
-      v.sort((a, b) => a.t - b.t); let t = v[0].t, bad = Math.abs(t / beat - Math.round(t / beat)) > .02 ? v[0] : null;
-      for (const n of v) { if (Math.abs(n.t - t) > 1 && Math.abs((n.t - t) / beat - Math.round((n.t - t) / beat)) > .02) bad = n; if (n.t < t - 1) bad = n; t = n.t + n.dur; }
-      const left = M.length - t; if (left > 1 && (left < beat * .98)) bad = v[v.length - 1];
-      if (bad) add(m, { why: 'gap', text: 'The notes in one voice don’t fill the time they should.', notes: [bad.id], weight: 3 });
-    }
+    const here = score.part.notes.filter(n => n.m === m && !n.grace), bad = gapIn(score, m);
+    if (bad) add(m, { why: 'gap', text: 'There’s a gap here. A note may be missing.', notes: [bad.id], weight: 3 });
     const at = new Map(); for (const n of here) if (n.midi != null) { const k = n.t + '/' + n.staff + n.step + n.octave; if (at.has(k) && at.get(k).alter !== n.alter) add(m, { why: 'clash', text: `Two different ${n.step}s are played at once.`, notes: [at.get(k).id, n.id], weight: 3 }); at.set(k, n); }
   });
   for (const n of score.part.notes) {

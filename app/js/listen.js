@@ -1,6 +1,6 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // The microphone. Loaded only when someone chooses it, so MIDI players are never asked for it.
-import { createHearer } from './hear.js?v=0.1';
+import { createHearer } from './hear.js?v=0.2.4';
 export const SENSITIVITY = { low: .2, normal: .5, high: .9 };
 
 // opts: { onNoteOn, expected: () => Set, quietUntil: () => ms, onState, sensitivity }

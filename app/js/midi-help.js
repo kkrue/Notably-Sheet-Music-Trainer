@@ -1,6 +1,6 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // What to do when a MIDI keyboard doesn't connect, for the browser in use.
-import { h } from './ui.js?v=0.1';
+import { h } from './ui.js?v=0.2.4';
 
 const ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
 export const browser = /iPhone|iPad|iPod/.test(ua) || touchMac ? 'ios' : /Firefox\//.test(ua) ? 'firefox' : /Edg\//.test(ua) ? 'edge' : /Chrome\//.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'other';

@@ -1,7 +1,7 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // Names the chord sounding on each beat. Melodies run through notes outside the chord, so the
 // notes that last longest and fall on the beat count for most, and an unclear beat gets no name.
-import { nameOf } from './score.js?v=0.1';
+import { nameOf } from './score.js?v=0.2.4';
 
 const KINDS = [
   // suffix, chord tones (semitones from the root), must have, small preference

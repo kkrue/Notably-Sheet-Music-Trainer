@@ -20,6 +20,9 @@ const N = (st, o, type, d, x = '') => `<note>${x}<pitch><step>${st}</step><octav
 const xml = `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="8"><attributes><divisions>2</divisions><time><beats>3</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${N('E', 4, 'half', 6)}</measure><measure number="9">${N('F', 4, 'half', 4)}${N('D', 5, 'half', 4, C)}${N('F', 4, 'quarter', 2)}${N('D', 5, 'quarter', 2, C)}</measure><measure number="10">${N('F', 4, 'half', 6)}${N('B', 4, 'half', 6, C)}</measure></part></score-partwise>`;
 await ev(`const {openMusic}=await import('./js/files.js?v='+(document.querySelector('script[src*="main.js"]').src.split('v=')[1]));const doc=await openMusic(new TextEncoder().encode(${JSON.stringify(xml)}),'a.musicxml');await smt.addPiece(doc,{title:'Measure 9'})`);
 await nap(1200);
+// a new player starts in Pause on mistakes; the steps below are for Wait for me
+if (await ev(`return document.getElementById('mode').value+' '+!!document.getElementById('goBtn').offsetParent`) !== 'pause true') { console.log('FAIL starts in Pause on mistakes, with Start showing'); process.exitCode = 1; }
+await ev(`const m=document.getElementById('mode');m.value='wait';m.dispatchEvent(new Event('change'))`);
 // choose MIDI and turn on developer mode the way a person would
 await ev(`document.getElementById('inputBtn').click();document.querySelector('#dlgBody input[type=radio]').click()`); await nap(300);
 await ev(`document.getElementById('dlg').close();document.getElementById('settingsBtn').click();[...document.querySelectorAll('#dlgBody label.ck')].find(l=>/Developer/.test(l.textContent)).querySelector('input').click();document.getElementById('dlg').close()`);

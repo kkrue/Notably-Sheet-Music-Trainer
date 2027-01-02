@@ -3,8 +3,8 @@
 // Part of the JavaScript port of copisteria (Apache-2.0, Copyright 2026
 // KobiMusic, https://github.com/kobimusic/copisteria) — see NOTICE.
 
-import { Fraction } from "./py.js?v=0.1";
-import { TYPE_QUARTERS } from "./vocab.js?v=0.1";
+import { Fraction } from "./py.js?v=0.2.4";
+import { TYPE_QUARTERS } from "./vocab.js?v=0.2.4";
 
 /** The note value of a type with dots under a tuplet ratio ("3/2"…). */
 export function duration(typ, dots, tup) {

@@ -1,7 +1,7 @@
 // Sheet Music Trainer. Copyright © 2026 Nature and Arts, LLC.
 // A steady click at the chosen speed. While the piece is played to you it lands on the written
 // beats. While you play it just keeps time, and moves its strong beat to match where you are.
-import * as audio from './audio.js?v=0.1';
+import * as audio from './audio.js?v=0.2.4';
 
 export function createMetronome({ info }) {        // info() → { ms: length of a beat, beats: beats in a measure, high: use the high tick }
   const AHEAD = 120; let timer = 0, next = 0, beat = 0, last = null;

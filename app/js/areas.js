@@ -2,7 +2,7 @@
 // Practice areas on the music: a bracket with its measure numbers over each one, handles at the ends of the one
 // in use, and pressing and holding a measure (then sliding) to make a new one. This part only draws and drags;
 // main.js decides what an area does.
-import { h } from './ui.js?v=0.1';
+import { h } from './ui.js?v=0.2.4';
 
 const HOLD = 420, SLIP = 10, EDGE = 70;             // ms to hold; px a finger may slip meanwhile; px from the edge where the page starts to scroll
 
